@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#e98c55"><title>GALI — The Open World</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&family=Press+Start+2P&display=swap');
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f49a72;font-family:Nunito,system-ui;color:#243b3b;touch-action:none}canvas{display:block}
+#game{position:fixed;inset:0}#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:14px}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.brand,.mission,.counter{background:#fff3dc;border:3px solid #263b3a;box-shadow:4px 5px 0 #263b3a;border-radius:14px;padding:10px 14px;font-weight:900}.brand{font-size:18px;letter-spacing:1px}.brand small{display:block;font-size:10px;letter-spacing:2px}.mission{max-width:55%;font-size:13px}.counter{font-size:13px;white-space:nowrap}
+.bottom{display:flex;justify-content:space-between;align-items:flex-end}.controls{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,50px);gap:5px;pointer-events:auto}.ctrl{border:3px solid #263b3a;background:#fff3dc;box-shadow:3px 4px 0 #263b3a;border-radius:10px;font-size:22px;font-weight:900;color:#263b3a;touch-action:none}.ctrl:active,.action:active{transform:translate(2px,2px);box-shadow:1px 2px 0 #263b3a}.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}.action{pointer-events:auto;border:3px solid #263b3a;background:#f7c94e;box-shadow:4px 5px 0 #263b3a;border-radius:50%;width:82px;height:82px;font-weight:900;font-size:13px;line-height:1.1}
+#toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#fff3dc;border:3px solid #263b3a;box-shadow:4px 5px 0 #263b3a;padding:12px 18px;max-width:85vw;text-align:center;font-weight:900;display:none;pointer-events:none}
+#start{position:fixed;inset:0;background:linear-gradient(#e98c55dd,#f4b36bdd),url('') center/cover;display:flex;align-items:center;justify-content:center;z-index:5;padding:24px}
+.panel{max-width:440px;width:100%;background:#fff3dc;border:4px solid #263b3a;box-shadow:8px 9px 0 #263b3a;padding:26px;border-radius:18px;text-align:center}.logo{font-family:'Press Start 2P',monospace;font-size:clamp(28px,8vw,48px);line-height:1.5;color:#263b3a;text-shadow:3px 3px #f4c44d}.panel p{font-weight:800;line-height:1.5}.play{border:3px solid #263b3a;background:#f4c44d;box-shadow:4px 5px 0 #263b3a;border-radius:8px;padding:13px 26px;font-weight:900;font-size:17px;color:#263b3a}.hint{font-size:12px;color:#5d6a61}
+@media(min-width:800px){#hud{padding:22px}.controls{transform:scale(1.12);transform-origin:bottom left}.mission{font-size:15px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top"><div class="brand">GALI <small>THE OPEN WORLD</small></div><div class="mission" id="mission">Find the neighbours and deliver 3 letters.</div><div class="counter" id="counter">0 / 3 DELIVERED</div></div>
+ <div class="bottom"><div class="controls"><button class="ctrl up" data-key="w">▲</button><button class="ctrl left" data-key="a">◀</button><button class="ctrl down" data-key="s">▼</button><button class="ctrl right" data-key="d">▶</button></div><button class="action" id="action">TALK<br>/ DROP</button></div>
+</div>
+<div id="toast"></div>
+<div id="start"><div class="panel"><div class="logo">GALI</div><p>Every street has a story.<br>Explore the neighbourhood, meet people and deliver today's letters.</p><button class="play" id="play">ENTER THE GALI</button><p class="hint">WASD / Arrow keys to move · Drag to look · Walk up to a neighbour and tap TALK</p></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { gsap } from 'https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js';
+const mount=document.querySelector('#game'),toast=document.querySelector('#toast');
+const scene=new THREE.Scene();scene.background=new THREE.Color('#f49a72');scene.fog=new THREE.Fog('#f49a72',34,95);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,180);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight('#fff1cf','#657c68',2));
+const sun=new THREE.DirectionalLight('#ffe0a0',3.1);sun.position.set(-15,28,12);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=35;sun.shadow.camera.bottom=-35;scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const colors=['#d88b68','#e4b27c','#c9785e','#d9c49b','#a9b6a0','#e2a05f'];
+function box(x,y,z,sx,sy,sz,color,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function cylinder(x,y,z,r1,r2,h,color,parent=scene){const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,8),mat(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
+const ground=box(0,-.35,0,100,.6,100,'#d9a77c');ground.receiveShadow=true;
+// roads and sidewalks
+box(0,-.015,0,13,.08,90,'#596e68');box(0,.035,0,.16,.025,90,'#f1d8a8');
+for(let z=-38;z<40;z+=8){box(-6.9,.08,z,1.1,.16,7.7,'#cbb99a');box(6.9,.08,z,1.1,.16,7.7,'#cbb99a')}
+function building(x,z,w,d,h,c,shop=false){const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);box(0,h/2,d,w,h,d,c,g);box(0,h+.12,0,w+.2,.25,d+.2,'#7e6555',g);
+for(let y=1.3;y<h-0.5;y+=2.05)for(let xx=-w/2+1;xx<w/2-.5;xx+=2){box(xx,y,d/2+.045,1.05,.92,.09,'#263b3a',g);box(xx,y,d/2+.11,.82,.68,.04,'#83b9b1',g);box(xx,y+.52,d/2+.13,1.15,.12,.14,'#eee0bd',g)}
+if(shop){box(0,1.3,d/2+.08,w*.72,2.1,.18,'#4f7774',g);box(0,2.55,d/2+.12,w*.86,.3,.25,'#e8bd67',g);box(0,3.2,d/2+.14,w*.9,.65,.2,'#a74f43',g)}
+return g}
+building(-12,-12,8,9,8,colors[0],true);building(12,-14,9,10,10,colors[3],true);building(-13,4,8,10,7,colors[2]);building(13,5,9,10,9,colors[1],true);building(-12,22,8,10,8,colors[4],true);building(12,24,9,10,7,colors[0]);
+// distant skyline
+for(let i=0;i<18;i++){const x=(Math.random()-.5)*62,z=-35-Math.random()*22;building(x,z,4+Math.random()*4,5,5+Math.random()*8,colors[i%6])}
+// awnings, shop props, trees
+for(const x of [-12,12]){box(x,2.9,-7,7,.28,2.2,'#e8d3ae');}
+function tree(x,z){cylinder(x,.9,z,.18,.28,1.8,'#765542');const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.5,1),mat('#64865d'));crown.position.set(x,2.5,z);crown.castShadow=true;scene.add(crown);for(let i=0;i<5;i++){const leaf=new THREE.Mesh(new THREE.IcosahedronGeometry(.75,0),mat('#88a66a'));leaf.position.set(x+(Math.random()-.5)*1.7,2.2+Math.random()*1.4,z+(Math.random()-.5)*1.7);scene.add(leaf)}}
+tree(-8,-20);tree(8,-25);tree(-8,18);tree(8,18);
+// utility poles and wires
+for(let z=-30;z<35;z+=12){cylinder(-5,.0,z,.12,.16,6,'#66594e');box(-5,3,z,2.4,.12,.12,'#66594e');}
+const wireMat=new THREE.LineBasicMaterial({color:'#4b4942'});for(let z=-30;z<30;z+=12){const pts=[new THREE.Vector3(-5,3,z),new THREE.Vector3(0,2.5,z-6),new THREE.Vector3(5,3,z-12)];scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),wireMat));}
+// rickshaw
+const tuk=new THREE.Group();tuk.position.set(3,0,-5);scene.add(tuk);box(0,.85,0,2.4,1.1,1.5,'#e9a13e',tuk);box(0,1.65,0,2.1,.75,1.4,'#267b78',tuk);box(0,1.65,.76,1.8,.55,.08,'#d6e0ce',tuk);for(const x of [-.85,.85]){const wh=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.18,12),mat('#252e30'));wh.rotation.z=Math.PI/2;wh.position.set(x,.35,.72);tuk.add(wh);const wh2=wh.clone();wh2.position.z=-.72;tuk.add(wh2)}
+// street vendor cart and cycle
+box(-3,.55,-14,2.2,.8,1.1,'#a65c43');for(const x of [-3.7,-2.3]){const w=new THREE.Mesh(new THREE.TorusGeometry(.24,.07,6,12),mat('#333'));w.position.set(x,.25,-14.5);scene.add(w)}
+// player
+const player=new THREE.Group();scene.add(player);const body=box(0,1.15,0,.62,.9,.36,'#e8e0ca',player);body.position.y=1.15;const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),mat('#c98765'));head.position.y=1.82;player.add(head);const hair=new THREE.Mesh(new THREE.SphereGeometry(.29,10,8,0,Math.PI*2,0,Math.PI*.58),mat('#282c35'));hair.position.y=1.91;player.add(hair);box(0,.57,0,.48,.18,.32,'#b34d3f',player);for(const x of [-.18,.18]){box(x,.25,0,.17,.5,.2,'#344c55',player);box(x,.07,.08,.22,.12,.35,'#eee1c9',player)}
+player.position.set(0,0,9);
+// neighbours
+const people=[];function person(x,z,shirt,tag){const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);box(0,1.08,0,.58,.82,.34,shirt,g);const h=new THREE.Mesh(new THREE.SphereGeometry(.26,12,10),mat('#b9785d'));h.position.y=1.72;g.add(h);const hair=new THREE.Mesh(new THREE.SphereGeometry(.27,10,8,0,Math.PI*2,0,Math.PI*.55),mat('#302a2a'));hair.position.y=1.8;g.add(hair);for(const a of [-.16,.16])box(a,.28,0,.16,.48,.18,'#42434b',g);const marker=new THREE.Mesh(new THREE.ConeGeometry(.18,.38,4),mat('#f6ca4c'));marker.position.y=2.45;g.add(marker);people.push({g,tag,done:false,marker})}
+person(-2,-20,'#d15f4d','Aunty ji');person(4,16,'#4e8882','Shopkeeper');person(15,-2,'#d5a04f','Postmaster');
+let delivered=0;let near=null;let started=false;const keys={};let yaw=0,drag=false,lastX=0,lastY=0,pitch=.18;
+function say(t){toast.textContent=t;toast.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>toast.style.display='none',2500)}
+function updateMission(){document.querySelector('#counter').textContent=delivered+' / 3 DELIVERED';document.querySelector('#mission').textContent=delivered===3?'All letters delivered! Explore the Gali.':'Deliver letters to '+(3-delivered)+' more neighbours.'}
+function interact(){if(!near){say('Walk closer to a neighbour to deliver a letter.');return}if(near.done){say(near.tag+': Thank you! Have a lovely day.');return}near.done=true;near.marker.visible=false;delivered++;updateMission();gsap.to(near.g.rotation,{y:near.g.rotation.y+.25,duration:.25,yoyo:true,repeat:1});say('Letter delivered to '+near.tag+'!');if(delivered===3)say('All deliveries complete! You made the Gali smile.')}
+document.querySelector('#action').addEventListener('click',interact);
+document.querySelector('#play').addEventListener('click',()=>{started=true;document.querySelector('#start').style.display='none';say('Your first stop is waiting. Explore the Gali!')});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '||e.key.toLowerCase()==='e')interact()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('.ctrl').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;drag=true;lastX=e.clientX;lastY=e.clientY});addEventListener('pointerup',()=>drag=false);addEventListener('pointermove',e=>{if(!drag||!started)return;yaw-=(e.clientX-lastX)*.004;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-lastY)*.002,-.1,.65);lastX=e.clientX;lastY=e.clientY});
+let prev=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-prev)/1000,.04);prev=now;
+if(started){let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);const v=new THREE.Vector3(s,0,-f);if(v.lengthSq()){v.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);player.position.addScaledVector(v,dt*5.2);player.rotation.y=Math.atan2(v.x,v.z)+Math.PI;body.rotation.x=Math.sin(now*.012)*.035}player.position.x=THREE.MathUtils.clamp(player.position.x,-18,18);player.position.z=THREE.MathUtils.clamp(player.position.z,-31,31);
+near=null;let best=3.3;for(const p of people){const d=p.g.position.distanceTo(player.position);if(d<best){best=d;near=p}}
+}
+const target=new THREE.Vector3(player.position.x,1.3,player.position.z);const offset=new THREE.Vector3(Math.sin(yaw)*9,4.8+pitch*4,Math.cos(yaw)*9);camera.position.lerp(target.clone().add(offset),.09);camera.lookAt(target);renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7))});
+</script>
+</body></html>
